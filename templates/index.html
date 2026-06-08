@@ -37,7 +37,7 @@ body {
   padding: 36px 16px 72px;
   line-height: 1.5;
 }
-.wrap { max-width: 860px; margin: 0 auto; }
+.wrap { max-width: 900px; margin: 0 auto; }
 
 /* ── Page header ─────────────────────────────────────────────────────────── */
 .page-header { text-align: center; margin-bottom: 32px; }
@@ -144,7 +144,6 @@ select {
   color: var(--text);
 }
 select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
-
 .convert-btn {
   margin-left: auto;
   background: var(--primary);
@@ -202,7 +201,6 @@ select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
   scrollbar-width: none;
 }
 .tabs::-webkit-scrollbar { display: none; }
-
 .tab {
   background: none;
   border: none;
@@ -222,15 +220,45 @@ select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 .panel { display: none; }
 .panel.active { display: block; }
 
+/* ── Panel action bar ────────────────────────────────────────────────────── */
 .panel-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
-.panel-meta { font-size: .8rem; color: var(--muted); margin-right: auto; }
+.panel-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.panel-meta { font-size: .8rem; color: var(--muted); }
 
-/* buttons */
+/* ── Segmented toggle ────────────────────────────────────────────────────── */
+.seg {
+  display: inline-flex;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.seg-btn {
+  background: none;
+  border: none;
+  padding: 5px 14px;
+  font-size: .8rem;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--muted);
+  transition: background .12s, color .12s;
+  white-space: nowrap;
+}
+.seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+.seg-btn.active { background: white; color: var(--text); }
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -251,6 +279,7 @@ select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 .btn.pri:hover { background: var(--pri-dark); border-color: var(--pri-dark); }
 .btn.ok  { background: var(--success); color: white; border-color: var(--success); }
 
+/* ── Raw textarea ────────────────────────────────────────────────────────── */
 textarea.md-out {
   width: 100%;
   min-height: 280px;
@@ -268,12 +297,57 @@ textarea.md-out {
 }
 textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
 
+/* ── Preview table ───────────────────────────────────────────────────────── */
+.preview-wrap {
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 520px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: white;
+}
+.preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .865rem;
+  line-height: 1.5;
+}
+.preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f1f5f9;
+  font-weight: 600;
+  padding: 11px 16px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 2px solid var(--border);
+  /* 스크롤 시 헤더 아래 경계선 유지 */
+  box-shadow: 0 1px 0 var(--border);
+}
+.preview-table tbody td {
+  padding: 9px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: top;
+  word-break: break-word;
+  max-width: 380px;
+}
+.preview-table tbody tr:last-child td { border-bottom: none; }
+.preview-table tbody tr:nth-child(even) td { background: #f8fafc; }
+.preview-table tbody tr:hover td { background: var(--info-bg) !important; }
+.preview-empty {
+  padding: 40px;
+  text-align: center;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
 /* ── Responsive ──────────────────────────────────────────────────────────── */
-@media (max-width: 580px) {
+@media (max-width: 600px) {
   .opts { flex-direction: column; align-items: flex-start; }
   .convert-btn { margin-left: 0; width: 100%; }
   .panel-actions { flex-wrap: wrap; }
-  .panel-meta { width: 100%; }
+  .panel-right { width: 100%; }
 }
 </style>
 </head>
@@ -300,7 +374,6 @@ textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px;
     </div>
     <input type="file" id="fi" accept=".xlsx,.xls,.xlsm,.csv" style="display:none">
 
-    <!-- 옵션 바 -->
     <div class="opts">
       <div class="opt-group">
         <input type="checkbox" id="use-header" checked>
@@ -341,17 +414,17 @@ textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px;
   var tables = [];
 
   /* ── DOM refs ───────────────────────────────────────────────────────────── */
-  var dz        = document.getElementById('dz');
-  var fi        = document.getElementById('fi');
-  var useHdr    = document.getElementById('use-header');
-  var encSel    = document.getElementById('enc');
-  var encGrp    = document.getElementById('enc-grp');
-  var convBtn   = document.getElementById('conv-btn');
-  var errBox    = document.getElementById('err-box');
-  var loadEl    = document.getElementById('loading');
-  var resCard   = document.getElementById('result-card');
-  var tabsEl    = document.getElementById('tabs');
-  var panelsEl  = document.getElementById('panels');
+  var dz       = document.getElementById('dz');
+  var fi       = document.getElementById('fi');
+  var useHdr   = document.getElementById('use-header');
+  var encSel   = document.getElementById('enc');
+  var encGrp   = document.getElementById('enc-grp');
+  var convBtn  = document.getElementById('conv-btn');
+  var errBox   = document.getElementById('err-box');
+  var loadEl   = document.getElementById('loading');
+  var resCard  = document.getElementById('result-card');
+  var tabsEl   = document.getElementById('tabs');
+  var panelsEl = document.getElementById('panels');
 
   /* ── 드래그 & 드롭 ─────────────────────────────────────────────────────── */
   dz.addEventListener('dragenter', function(e){ e.preventDefault(); dz.classList.add('over'); });
@@ -442,10 +515,10 @@ textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px;
 
   /* ── 결과 렌더링 ─────────────────────────────────────────────────────────── */
   function renderResult() {
-    tabsEl.innerHTML  = '';
+    tabsEl.innerHTML   = '';
     panelsEl.innerHTML = '';
 
-    tables.forEach(function(t, i){
+    tables.forEach(function(t, i) {
       /* 탭 버튼 */
       var tab = document.createElement('button');
       tab.className = 'tab' + (i === 0 ? ' active' : '');
@@ -457,47 +530,87 @@ textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px;
       var panel = document.createElement('div');
       panel.className = 'panel' + (i === 0 ? ' active' : '');
 
-      var lineCount = (t.markdown.match(/\n/g) || []).length + 1;
-      var colCount  = (t.markdown.split('\n')[0] || '').split('|').filter(function(s){ return s.trim(); }).length;
+      // 행/열 수 계산 (헤더·구분선 제외한 데이터 행)
+      var mdLines  = t.markdown.split('\n');
+      var dataRows = Math.max(0, mdLines.length - 2);
+      var colCount = (mdLines[0] || '').split('|').filter(function(s){ return s.trim(); }).length;
 
       /* 액션 바 */
       var actions = document.createElement('div');
       actions.className = 'panel-actions';
 
+      // [Raw | 미리보기] 토글
+      var seg    = document.createElement('div');
+      seg.className = 'seg';
+      var rawBtn = document.createElement('button');
+      rawBtn.className  = 'seg-btn';
+      rawBtn.textContent = 'Raw';
+      var preBtn = document.createElement('button');
+      preBtn.className  = 'seg-btn active';
+      preBtn.textContent = '미리보기';
+      seg.appendChild(rawBtn);
+      seg.appendChild(preBtn);
+      actions.appendChild(seg);
+
+      // 오른쪽: 메타 + 버튼
+      var right = document.createElement('div');
+      right.className = 'panel-right';
+
       var meta = document.createElement('span');
-      meta.className = 'panel-meta';
-      meta.textContent = lineCount + '행 · ' + colCount + '열';
-      actions.appendChild(meta);
+      meta.className   = 'panel-meta';
+      meta.textContent = dataRows + '행 · ' + colCount + '열';
+      right.appendChild(meta);
 
       var copyBtn = mkBtn(
         '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
           '<rect x="9" y="9" width="13" height="13" rx="2"/>' +
           '<path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>' +
-        '</svg> 복사',
-        ''
+        '</svg> 복사', ''
       );
       copyBtn.addEventListener('click', function(){ copyText(t.markdown, copyBtn); });
-      actions.appendChild(copyBtn);
+      right.appendChild(copyBtn);
 
       var dlBtn = mkBtn(
         '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
           '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>' +
           '<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>' +
-        '</svg> .md 저장',
-        'pri'
+        '</svg> .md 저장', 'pri'
       );
       dlBtn.addEventListener('click', function(){ dlFile(t.markdown, t.name); });
-      actions.appendChild(dlBtn);
+      right.appendChild(dlBtn);
 
-      /* 텍스트 영역 */
+      actions.appendChild(right);
+
+      /* Raw 텍스트 영역 (기본: 숨김) */
       var ta = document.createElement('textarea');
-      ta.className = 'md-out';
-      ta.readOnly  = true;
+      ta.className  = 'md-out';
+      ta.readOnly   = true;
       ta.spellcheck = false;
-      ta.value     = t.markdown;
+      ta.value      = t.markdown;
+      ta.style.display = 'none';
+
+      /* 미리보기 div (기본: 표시) */
+      var preview = document.createElement('div');
+      preview.className = 'preview-content';
+      preview.innerHTML = mdToHtml(t.markdown);
+
+      /* 토글 이벤트 */
+      rawBtn.addEventListener('click', function(){
+        rawBtn.classList.add('active');
+        preBtn.classList.remove('active');
+        ta.style.display      = '';
+        preview.style.display = 'none';
+      });
+      preBtn.addEventListener('click', function(){
+        preBtn.classList.add('active');
+        rawBtn.classList.remove('active');
+        ta.style.display      = 'none';
+        preview.style.display = '';
+      });
 
       panel.appendChild(actions);
       panel.appendChild(ta);
+      panel.appendChild(preview);
       panelsEl.appendChild(panel);
     });
 
@@ -506,10 +619,12 @@ textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px;
   }
 
   function switchTab(idx) {
-    var tabs   = tabsEl.querySelectorAll('.tab');
-    var panels = panelsEl.querySelectorAll('.panel');
-    tabs.forEach(function(b, i)  { b.classList.toggle('active', i === idx); });
-    panels.forEach(function(p, i){ p.classList.toggle('active', i === idx); });
+    tabsEl.querySelectorAll('.tab').forEach(function(b, i){
+      b.classList.toggle('active', i === idx);
+    });
+    panelsEl.querySelectorAll('.panel').forEach(function(p, i){
+      p.classList.toggle('active', i === idx);
+    });
   }
 
   function mkBtn(html, cls) {
@@ -517,6 +632,48 @@ textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px;
     b.className = 'btn' + (cls ? ' ' + cls : '');
     b.innerHTML = html;
     return b;
+  }
+
+  /* ── 마크다운 → HTML 테이블 렌더러 ─────────────────────────────────────── */
+  function mdToHtml(md) {
+    if (!md) return '<div class="preview-empty">데이터가 없습니다</div>';
+
+    // | 로 시작하는 줄만 추림
+    var lines = md.split('\n').filter(function(l){ return l.trim().charAt(0) === '|'; });
+    if (lines.length < 2) return '<div class="preview-empty">표시할 테이블이 없습니다</div>';
+
+    // 구분선(|---|) 제거
+    var content = lines.filter(function(l){
+      return !/^\|[\s\-:|]+\|$/.test(l.trim());
+    });
+    if (content.length < 1) return '<div class="preview-empty">데이터가 없습니다</div>';
+
+    var header = parseRow(content[0]);
+    var rows   = content.slice(1).map(parseRow);
+
+    var html = '<div class="preview-wrap"><table class="preview-table"><thead><tr>';
+    header.forEach(function(h){
+      html += '<th>' + esc(h || '') + '</th>';
+    });
+    html += '</tr></thead><tbody>';
+
+    rows.forEach(function(row){
+      html += '<tr>';
+      header.forEach(function(_, j){
+        html += '<td>' + esc(row[j] != null ? row[j] : '') + '</td>';
+      });
+      html += '</tr>';
+    });
+
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  function parseRow(line) {
+    return line
+      .replace(/^\|/, '').replace(/\|$/, '')
+      .split('|')
+      .map(function(c){ return c.trim().replace(/\\\|/g, '|'); });
   }
 
   /* ── 복사 ────────────────────────────────────────────────────────────────── */
@@ -569,7 +726,11 @@ textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px;
   }
 
   function esc(s) {
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    return String(s)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;');
   }
 })();
 </script>
