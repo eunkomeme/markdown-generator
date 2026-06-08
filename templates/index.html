@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Excel / CSV → Markdown</title>
+<style>
+/* ── Reset ───────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ── Design tokens ───────────────────────────────────────────────────────── */
+:root {
+  --bg:        #f1f5f9;
+  --surface:   #ffffff;
+  --border:    #e2e8f0;
+  --text:      #1e293b;
+  --muted:     #64748b;
+  --primary:   #2563eb;
+  --pri-dark:  #1d4ed8;
+  --success:   #16a34a;
+  --danger:    #dc2626;
+  --danger-bg: #fef2f2;
+  --danger-bd: #fca5a5;
+  --info-bg:   #eff6ff;
+  --info-bd:   #bfdbfe;
+  --radius:    10px;
+  --radius-s:  6px;
+  --shadow:    0 1px 3px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.06);
+}
+
+/* ── Base ────────────────────────────────────────────────────────────────── */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  padding: 36px 16px 72px;
+  line-height: 1.5;
+}
+.wrap { max-width: 860px; margin: 0 auto; }
+
+/* ── Page header ─────────────────────────────────────────────────────────── */
+.page-header { text-align: center; margin-bottom: 32px; }
+.page-header h1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--text);
+}
+.page-header p { color: var(--muted); margin-top: 6px; font-size: .9rem; }
+.badge {
+  display: inline-block;
+  margin-top: 10px;
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+  border-radius: 9999px;
+  padding: 2px 10px;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+/* ── Card ────────────────────────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+  margin-bottom: 20px;
+}
+
+/* ── Drop zone ───────────────────────────────────────────────────────────── */
+#dz {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 52px 24px;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color .18s, background .18s;
+}
+#dz:hover, #dz.over {
+  border-color: var(--primary);
+  background: var(--info-bg);
+}
+.dz-icon { color: var(--muted); margin-bottom: 14px; }
+.dz-title { font-size: 1rem; font-weight: 500; margin-bottom: 6px; }
+.dz-sub   { font-size: .8rem; color: var(--muted); }
+
+/* File selected */
+.file-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--info-bg);
+  border: 1px solid var(--info-bd);
+  border-radius: var(--radius-s);
+  padding: 12px 16px;
+}
+.file-bar .fi-icon { color: var(--primary); flex-shrink: 0; }
+.file-bar .fi-name {
+  font-weight: 600;
+  font-size: .9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.file-bar .fi-size { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.fi-change {
+  margin-left: auto;
+  flex-shrink: 0;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 3px 11px;
+  font-size: .8rem;
+  cursor: pointer;
+  color: var(--muted);
+  transition: border-color .12s, color .12s;
+}
+.fi-change:hover { border-color: var(--danger); color: var(--danger); }
+
+/* ── Options bar ─────────────────────────────────────────────────────────── */
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  align-items: center;
+  padding-top: 18px;
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.opt-group { display: flex; align-items: center; gap: 8px; }
+.opt-group label { font-size: .875rem; font-weight: 500; cursor: pointer; }
+select {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 5px 10px;
+  font-size: .875rem;
+  background: white;
+  cursor: pointer;
+  color: var(--text);
+}
+select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+.convert-btn {
+  margin-left: auto;
+  background: var(--primary);
+  color: white;
+  border: none;
+  border-radius: var(--radius-s);
+  padding: 9px 22px;
+  font-size: .9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .14s, opacity .14s;
+}
+.convert-btn:hover:not(:disabled) { background: var(--pri-dark); }
+.convert-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ── Status ──────────────────────────────────────────────────────────────── */
+.err-box {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-bd);
+  color: var(--danger);
+  border-radius: var(--radius-s);
+  padding: 11px 16px;
+  font-size: .875rem;
+  display: none;
+  margin-bottom: 16px;
+}
+.loading {
+  text-align: center;
+  padding: 18px;
+  color: var(--muted);
+  font-size: .9rem;
+  display: none;
+}
+.spin {
+  display: inline-block;
+  width: 15px; height: 15px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin .5s linear infinite;
+  vertical-align: -3px;
+  margin-right: 7px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Result ──────────────────────────────────────────────────────────────── */
+#result-card { display: none; }
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 2px solid var(--border);
+  margin-bottom: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+
+.tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  padding: 8px 16px;
+  font-size: .875rem;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  transition: color .13s, border-color .13s;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+
+.panel { display: none; }
+.panel.active { display: block; }
+
+.panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.panel-meta { font-size: .8rem; color: var(--muted); margin-right: auto; }
+
+/* buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: white;
+  color: var(--text);
+  font-size: .8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .12s, border-color .12s;
+  white-space: nowrap;
+}
+.btn:hover { background: var(--bg); }
+.btn.pri { background: var(--primary); color: white; border-color: var(--primary); }
+.btn.pri:hover { background: var(--pri-dark); border-color: var(--pri-dark); }
+.btn.ok  { background: var(--success); color: white; border-color: var(--success); }
+
+textarea.md-out {
+  width: 100%;
+  min-height: 280px;
+  max-height: 520px;
+  font-family: "SFMono-Regular", "Fira Code", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: .8rem;
+  line-height: 1.65;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 12px;
+  resize: vertical;
+  background: #f8fafc;
+  color: var(--text);
+  tab-size: 4;
+}
+textarea.md-out:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+@media (max-width: 580px) {
+  .opts { flex-direction: column; align-items: flex-start; }
+  .convert-btn { margin-left: 0; width: 100%; }
+  .panel-actions { flex-wrap: wrap; }
+  .panel-meta { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 헤더 -->
+  <div class="page-header">
+    <h1>Excel / CSV → Markdown 변환기</h1>
+    <p>파일을 업로드하면 마크다운 테이블 형식으로 변환합니다</p>
+    <span class="badge">로컬 실행 · 파일이 외부로 전송되지 않음</span>
+  </div>
+
+  <!-- 업로드 카드 -->
+  <div class="card">
+    <div id="dz">
+      <div class="dz-icon">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+          <path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+        </svg>
+      </div>
+      <p class="dz-title">파일을 드래그하거나 클릭하여 선택</p>
+      <p class="dz-sub">.xlsx &nbsp;·&nbsp; .xls &nbsp;·&nbsp; .csv &nbsp;·&nbsp; 최대 50 MB</p>
+    </div>
+    <input type="file" id="fi" accept=".xlsx,.xls,.xlsm,.csv" style="display:none">
+
+    <!-- 옵션 바 -->
+    <div class="opts">
+      <div class="opt-group">
+        <input type="checkbox" id="use-header" checked>
+        <label for="use-header">첫 번째 행을 헤더로 사용</label>
+      </div>
+      <div class="opt-group" id="enc-grp">
+        <label for="enc">CSV 인코딩</label>
+        <select id="enc">
+          <option value="utf-8-sig">UTF-8 (BOM)</option>
+          <option value="utf-8">UTF-8</option>
+          <option value="cp949">CP949 / EUC-KR</option>
+          <option value="euc-kr">EUC-KR</option>
+          <option value="latin-1">Latin-1</option>
+        </select>
+      </div>
+      <button class="convert-btn" id="conv-btn" disabled>변환하기</button>
+    </div>
+  </div>
+
+  <!-- 오류 / 로딩 -->
+  <div class="err-box" id="err-box"></div>
+  <div class="loading" id="loading"><span class="spin"></span>변환 중...</div>
+
+  <!-- 결과 -->
+  <div class="card" id="result-card">
+    <div class="tabs" id="tabs"></div>
+    <div id="panels"></div>
+  </div>
+
+</div><!-- /wrap -->
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── State ─────────────────────────────────────────────────────────────── */
+  var file   = null;
+  var tables = [];
+
+  /* ── DOM refs ───────────────────────────────────────────────────────────── */
+  var dz        = document.getElementById('dz');
+  var fi        = document.getElementById('fi');
+  var useHdr    = document.getElementById('use-header');
+  var encSel    = document.getElementById('enc');
+  var encGrp    = document.getElementById('enc-grp');
+  var convBtn   = document.getElementById('conv-btn');
+  var errBox    = document.getElementById('err-box');
+  var loadEl    = document.getElementById('loading');
+  var resCard   = document.getElementById('result-card');
+  var tabsEl    = document.getElementById('tabs');
+  var panelsEl  = document.getElementById('panels');
+
+  /* ── 드래그 & 드롭 ─────────────────────────────────────────────────────── */
+  dz.addEventListener('dragenter', function(e){ e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragover',  function(e){ e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', function(){ dz.classList.remove('over'); });
+  dz.addEventListener('drop', function(e){
+    e.preventDefault();
+    dz.classList.remove('over');
+    var f = e.dataTransfer.files[0];
+    if (f) setFile(f);
+  });
+  dz.addEventListener('click', function(){ fi.click(); });
+  fi.addEventListener('change', function(){ if (fi.files[0]) setFile(fi.files[0]); });
+
+  /* ── 파일 선택 ──────────────────────────────────────────────────────────── */
+  function setFile(f) {
+    file = f;
+    hideErr();
+    resCard.style.display = 'none';
+    convBtn.disabled = false;
+
+    var ext = f.name.split('.').pop().toLowerCase();
+    encGrp.style.display = (ext === 'csv') ? '' : 'none';
+
+    dz.innerHTML =
+      '<div class="file-bar">' +
+        '<svg class="fi-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+          '<path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>' +
+        '</svg>' +
+        '<span class="fi-name">' + esc(f.name) + '</span>' +
+        '<span class="fi-size">' + fmtSize(f.size) + '</span>' +
+        '<button class="fi-change" id="fi-change">변경</button>' +
+      '</div>';
+
+    document.getElementById('fi-change').addEventListener('click', function(e){
+      e.stopPropagation();
+      clearFile();
+    });
+  }
+
+  function clearFile() {
+    file = null;
+    fi.value = '';
+    convBtn.disabled = true;
+    resCard.style.display = 'none';
+    hideErr();
+    dz.innerHTML =
+      '<div class="dz-icon">' +
+        '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">' +
+          '<path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>' +
+        '</svg>' +
+      '</div>' +
+      '<p class="dz-title">파일을 드래그하거나 클릭하여 선택</p>' +
+      '<p class="dz-sub">.xlsx &nbsp;·&nbsp; .xls &nbsp;·&nbsp; .csv &nbsp;·&nbsp; 최대 50 MB</p>';
+  }
+
+  /* ── 변환 요청 ──────────────────────────────────────────────────────────── */
+  convBtn.addEventListener('click', doConvert);
+
+  function doConvert() {
+    if (!file) return;
+    hideErr();
+    loadEl.style.display = 'block';
+    resCard.style.display = 'none';
+    convBtn.disabled = true;
+
+    var fd = new FormData();
+    fd.append('file', file);
+    fd.append('first_row_header', useHdr.checked ? 'true' : 'false');
+    fd.append('encoding', encSel.value);
+
+    fetch('/convert', { method: 'POST', body: fd })
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (data.error) {
+          showErr(data.error);
+        } else {
+          tables = data.tables;
+          renderResult();
+        }
+      })
+      .catch(function(e){ showErr('서버 오류: ' + e.message); })
+      .finally(function(){
+        loadEl.style.display = 'none';
+        convBtn.disabled = false;
+      });
+  }
+
+  /* ── 결과 렌더링 ─────────────────────────────────────────────────────────── */
+  function renderResult() {
+    tabsEl.innerHTML  = '';
+    panelsEl.innerHTML = '';
+
+    tables.forEach(function(t, i){
+      /* 탭 버튼 */
+      var tab = document.createElement('button');
+      tab.className = 'tab' + (i === 0 ? ' active' : '');
+      tab.textContent = t.name || 'Sheet';
+      tab.addEventListener('click', function(){ switchTab(i); });
+      tabsEl.appendChild(tab);
+
+      /* 패널 */
+      var panel = document.createElement('div');
+      panel.className = 'panel' + (i === 0 ? ' active' : '');
+
+      var lineCount = (t.markdown.match(/\n/g) || []).length + 1;
+      var colCount  = (t.markdown.split('\n')[0] || '').split('|').filter(function(s){ return s.trim(); }).length;
+
+      /* 액션 바 */
+      var actions = document.createElement('div');
+      actions.className = 'panel-actions';
+
+      var meta = document.createElement('span');
+      meta.className = 'panel-meta';
+      meta.textContent = lineCount + '행 · ' + colCount + '열';
+      actions.appendChild(meta);
+
+      var copyBtn = mkBtn(
+        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+          '<rect x="9" y="9" width="13" height="13" rx="2"/>' +
+          '<path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>' +
+        '</svg> 복사',
+        ''
+      );
+      copyBtn.addEventListener('click', function(){ copyText(t.markdown, copyBtn); });
+      actions.appendChild(copyBtn);
+
+      var dlBtn = mkBtn(
+        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+          '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>' +
+          '<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>' +
+        '</svg> .md 저장',
+        'pri'
+      );
+      dlBtn.addEventListener('click', function(){ dlFile(t.markdown, t.name); });
+      actions.appendChild(dlBtn);
+
+      /* 텍스트 영역 */
+      var ta = document.createElement('textarea');
+      ta.className = 'md-out';
+      ta.readOnly  = true;
+      ta.spellcheck = false;
+      ta.value     = t.markdown;
+
+      panel.appendChild(actions);
+      panel.appendChild(ta);
+      panelsEl.appendChild(panel);
+    });
+
+    resCard.style.display = 'block';
+    resCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function switchTab(idx) {
+    var tabs   = tabsEl.querySelectorAll('.tab');
+    var panels = panelsEl.querySelectorAll('.panel');
+    tabs.forEach(function(b, i)  { b.classList.toggle('active', i === idx); });
+    panels.forEach(function(p, i){ p.classList.toggle('active', i === idx); });
+  }
+
+  function mkBtn(html, cls) {
+    var b = document.createElement('button');
+    b.className = 'btn' + (cls ? ' ' + cls : '');
+    b.innerHTML = html;
+    return b;
+  }
+
+  /* ── 복사 ────────────────────────────────────────────────────────────────── */
+  function copyText(text, btn) {
+    var orig = btn.innerHTML;
+    var done = function(){
+      btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> 복사됨!';
+      btn.className = 'btn ok';
+      setTimeout(function(){ btn.innerHTML = orig; btn.className = 'btn'; }, 2200);
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
+
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch(_) {}
+      document.body.removeChild(ta);
+    }
+  }
+
+  /* ── 다운로드 ────────────────────────────────────────────────────────────── */
+  function dlFile(text, sheetName) {
+    var base = file ? file.name.replace(/\.[^.]+$/, '') : 'converted';
+    var name = (tables.length > 1 && sheetName) ? (base + '_' + sheetName + '.md') : (base + '.md');
+    var blob = new Blob([text], { type: 'text/markdown; charset=utf-8' });
+    var url  = URL.createObjectURL(blob);
+    var a    = document.createElement('a');
+    a.href     = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  /* ── 유틸 ────────────────────────────────────────────────────────────────── */
+  function showErr(msg) { errBox.textContent = msg; errBox.style.display = 'block'; }
+  function hideErr()    { errBox.style.display = 'none'; }
+
+  function fmtSize(b) {
+    if (b < 1024)    return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(1) + ' MB';
+  }
+
+  function esc(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+})();
+</script>
+</body>
+</html>

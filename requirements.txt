@@ -1,0 +1,4 @@
+# Excel / CSV → Markdown 변환기
+flask>=2.3
+openpyxl>=3.1
+xlrd>=2.0          # .xls 구형 파일 지원 (없어도 .xlsx는 동작)
