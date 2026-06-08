@@ -71,7 +71,7 @@ def _drop_empty(rows):
 
 def _xlsx(stream, use_header):
     import openpyxl
-    wb = openpyxl.load_workbook(stream, read_only=True, data_only=True)
+    wb = openpyxl.load_workbook(io.BytesIO(stream.read()), read_only=True, data_only=True)
     out = []
     for name in wb.sheetnames:
         rows = _drop_empty([list(r) for r in wb[name].iter_rows(values_only=True)])
